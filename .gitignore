@@ -1,0 +1,5 @@
+node_modules/
+auth/
+song_*
+audio_*
+video_*
