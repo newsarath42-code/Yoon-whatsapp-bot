@@ -3,10 +3,11 @@ const pino = require("pino")
 const fs = require("fs")
 const path = require("path")
 const { execFile } = require("child_process")
-const qrcode = require("qrcode-terminal")
 
 const AUTH_DIR = process.env.AUTH_DIR || "auth"
 const USERS_FILE = path.join(AUTH_DIR, "users.json")
+
+let pairingRequested = false
 
 const TEXT = {
   welcome: `┌──── 💖 YOON BOT 💖 ────┐
@@ -125,25 +126,40 @@ async function startBot() {
   sock.ev.on("creds.update", saveCreds)
 
   sock.ev.on("connection.update", (u) => {
-    const { connection, qr } = u
+    if (u.connection === "open") console.log("YOON BOT Connected!")
 
-    if (qr) {
-      console.log("\nWhatsApp > Linked Devices > Link a Device kiyala me QR eka scan karanna:\n")
-      qrcode.generate(qr, { small: true })
-    }
-
-    if (connection === "open") console.log("YOON BOT Connected!")
-
-    if (connection === "close") {
+    if (u.connection === "close") {
       const code = u.lastDisconnect?.error?.output?.statusCode
       console.log("Connection closed:", code)
       if (code !== DisconnectReason.loggedOut) {
         setTimeout(startBot, 5000)
       } else {
-        console.log("Logged out. Delete the auth volume data and redeploy.")
+        console.log("Logged out. AUTH_DIR eka aluth folder ekakata maru karala redeploy karanna.")
       }
     }
   })
+
+  if (!state.creds.registered && !pairingRequested) {
+    pairingRequested = true
+    const num = (process.env.PHONE_NUMBER || "").replace(/[^0-9]/g, "")
+
+    if (!num) {
+      console.log("ERROR: PHONE_NUMBER variable eka Railway Variables wala na!")
+    } else {
+      setTimeout(async () => {
+        try {
+          const code = await sock.requestPairingCode(num)
+          console.log("\n==============================")
+          console.log("YOUR PAIRING CODE: " + code)
+          console.log("WhatsApp > Linked Devices > Link a Device > Link with Phone Number")
+          console.log("==============================\n")
+        } catch (e) {
+          console.log("Pairing error: " + e.message)
+          console.log("rate-overlimit nam aaye redeploy karanna epa, paya 2-3k inna.")
+        }
+      }, 10000)
+    }
+  }
 
   sock.ev.on("messages.upsert", async ({ messages }) => {
     const msg = messages[0]
