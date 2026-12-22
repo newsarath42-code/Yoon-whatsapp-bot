@@ -3,112 +3,93 @@ const pino = require("pino")
 const fs = require("fs")
 const path = require("path")
 const { execFile } = require("child_process")
+const qrcode = require("qrcode-terminal")
 
 const AUTH_DIR = process.env.AUTH_DIR || "auth"
 const USERS_FILE = path.join(AUTH_DIR, "users.json")
 
-let pairingRequested = false
-
 const TEXT = {
-  welcomeEn: `╭━━━〔 🤖 𝗬𝗢𝗢𝗡 𝗕𝗢𝗧 〕━━━╮
-┃ 👋 Hello! Welcome to
-┃ ✨ 𝗬𝗢𝗢𝗡 𝗕𝗢𝗧 ✨
-╰━━━━━━━━━━━━━━━━╯
+  welcome: `┌──── 💖 YOON BOT 💖 ────┐
+│
+│  ✨ Hello! ✨
+│  Welcome to YOON BOT 🫶
+│
+└────────────────────┘
 
-🌐 Please Choose Your Language
+🌸 Please choose your language 🌸
 
-1️⃣ English 🇬🇧
-2️⃣ සිංහල 🇱🇰
+🇬🇧 1 - English
+🇱🇰 2 - සිංහල
 
-💬 Reply with *1* or *2*`,
+💌 Reply with *1* or *2*
 
-  welcomeSi: `╭━━━〔 🤖 𝗬𝗢𝗢𝗡 𝗕𝗢𝗧 〕━━━╮
-┃ 🙏 ආයුබෝවන්! සාදරයෙන්
-┃ ✨ 𝗬𝗢𝗢𝗡 𝗕𝗢𝗧 ✨ වෙත
-┃ පිළිගනිමු!
-╰━━━━━━━━━━━━━━━━╯
+┌──── 💖 YOON BOT 💖 ────┐
+│
+│  ✨ ආයුබෝවන්! ✨
+│  YOON BOT එකට සාදරයෙන්
+│  පිළිගන්නවා 🫶💖
+│
+└────────────────────┘
 
-🌐 කරුණාකර ඔබේ භාෂාව තෝරන්න
+🌸 ඔයාගේ භාෂාව තෝරන්න 🌸
 
-1️⃣ English 🇬🇧
-2️⃣ සිංහල 🇱🇰
+🇬🇧 1 - English
+🇱🇰 2 - සිංහල
 
-💬 *1* හෝ *2* ලෙස පිළිතුරු දෙන්න`,
+💌 *1* හෝ *2* කියලා එවන්න`,
 
   en: {
-    selected: `✅ Language set to English 🇬🇧
+    selected: `┌──── ✨ ────┐
+│  Yay! 🎉
+│  Language set to *English* 🇬🇧
+└────────────┘
 
-🎵 Now send any *song name* or *YouTube link*!
+💖 Now send me any song name or YouTube link!
+🎵 I will bring Video + Audio + Thumbnail for you! 🫶`,
+    searching: (s) => `✨ Wait... 💖
 
-📌 Example:
-Manike Mage Hithe
+🔍 Searching for '${s}'...
 
-🎬 You will get:
-🖼️ Thumbnail
-🎥 Video (480p)
-🎧 Audio (MP3)`,
-    searching: (s) => `🔍 Searching for...
+🎬 Video... 🎵 Audio... 🖼️ Thumbnail...
+⏳ All three are coming! 🫶✨`,
+    thumb: `🖼️✨ Here is your lovely Thumbnail! 💖`,
+    video: `🎬✨ Here is your Video! Enjoy! 💖
+~ YOON BOT 🫶`,
+    done: `┌──── 💖 ────┐
+│  Done! 🎉
+│  Enjoy your song! 🎧💖
+│  With love - YOON BOT 🫶
+└────────────┘`,
+    error: `🥺 Sorry, I couldn't find that 💖
 
-🎵 *${s}*
-
-⏳ Please wait a moment...
-🖼️ Thumbnail + 🎥 Video + 🎧 Audio coming soon!`,
-    thumb: (s) => `🖼️ *${s}*
-
-✨ Thumbnail
-🤖 𝗬𝗢𝗢𝗡 𝗕𝗢𝗧`,
-    video: (s) => `🎥 *${s}*
-
-📺 Quality: 480p
-✨ Enjoy your video!
-🤖 𝗬𝗢𝗢𝗡 𝗕𝗢𝗧`,
-    done: `✅ Done!
-
-🎵 Enjoy your song!
-🤖 𝗬𝗢𝗢𝗡 𝗕𝗢𝗧
-
-💬 Send another song name or link!`,
-    error: `❌ Sorry, I couldn't find that.
-
-💬 Please try another song name or link.`
+💌 Please try another song name or YouTube link!`
   },
 
   si: {
-    selected: `✅ භාෂාව සිංහල ලෙස තෝරා ගන්නා ලදී 🇱🇰
+    selected: `┌──── ✨ ────┐
+│  යායි! 🎉
+│  *සිංහල* තෝරා ඇත 🇱🇰
+└────────────┘
 
-🎵 දැන් ඕනෑම *සිංදුවක නමක්* හෝ *YouTube link එකක්* එවන්න!
+💖 දැන් ඕනෑම සිංදුවක නමක් හෝ YouTube ලින්ක් එකක් එවන්න!
+🎵 වීඩියෝ + ඕඩියෝ + Thumbnail තුනම ගෙනත් දෙන්නම්! 🫶`,
+    searching: (s) => `✨ ඉන්නකෝ... 💖
 
-📌 උදාහරණයක්:
-Manike Mage Hithe
+🔍 '${s}' හොයනවා...
 
-🎬 ඔබට ලැබෙන්නේ:
-🖼️ Thumbnail එක
-🎥 Video එක (480p)
-🎧 Audio එක (MP3)`,
-    searching: (s) => `🔍 සොයමින් පවතී...
+🎬 වීඩියෝ... 🎵 සිංදුව... 🖼️ Thumbnail...
+⏳ තුනම එනවා! 🫶✨`,
+    thumb: `🖼️✨ මෙන්න ඔයාගේ ලස්සන Thumbnail එක! 💖`,
+    video: `🎬✨ මෙන්න ඔයාගේ වීඩියෝව! රස විඳින්න! 💖
+~ YOON BOT 🫶`,
+    done: `┌──── 💖 ────┐
+│  ඉවරයි! 🎉
+│  සිංදුව රස විඳින්න! 🎧💖
+│  ආදරෙන් - YOON BOT 🫶
+└────────────┘`,
+    error: `🥺 සමාවෙන්න, ඒක හොයාගන්න බැරි වුණා 💖
 
-🎵 *${s}*
-
-⏳ කරුණාකර මොහොතක් රැඳී සිටින්න...
-🖼️ Thumbnail + 🎥 Video + 🎧 Audio ඉක්මනින් එනවා!`,
-    thumb: (s) => `🖼️ *${s}*
-
-✨ Thumbnail එක
-🤖 𝗬𝗢𝗢𝗡 𝗕𝗢𝗧`,
-    video: (s) => `🎥 *${s}*
-
-📺 Quality: 480p
-✨ Video එක රසවිඳින්න!
-🤖 𝗬𝗢𝗢𝗡 𝗕𝗢𝗧`,
-    done: `✅ ඉවරයි!
-
-🎵 සිංදුව රසවිඳින්න!
-🤖 𝗬𝗢𝗢𝗡 𝗕𝗢𝗧
-
-💬 තවත් සිංදුවක නමක් හෝ link එකක් එවන්න!`,
-    error: `❌ සමාවෙන්න, ඒක හොයාගන්න බැරි වුණා.
-
-💬 කරුණාකර වෙනත් සිංදුවක නමක් හෝ link එකක් උත්සාහ කරන්න.`
+💌 වෙනත් සිංදුවක නමක් හෝ YouTube ලින්ක් එකක් එවන්න!`
   }
 }
 
@@ -144,8 +125,16 @@ async function startBot() {
   sock.ev.on("creds.update", saveCreds)
 
   sock.ev.on("connection.update", (u) => {
-    if (u.connection === "open") console.log("YOON BOT Connected!")
-    if (u.connection === "close") {
+    const { connection, qr } = u
+
+    if (qr) {
+      console.log("\nWhatsApp > Linked Devices > Link a Device kiyala me QR eka scan karanna:\n")
+      qrcode.generate(qr, { small: true })
+    }
+
+    if (connection === "open") console.log("YOON BOT Connected!")
+
+    if (connection === "close") {
       const code = u.lastDisconnect?.error?.output?.statusCode
       console.log("Connection closed:", code)
       if (code !== DisconnectReason.loggedOut) {
@@ -155,27 +144,6 @@ async function startBot() {
       }
     }
   })
-
-  if (!state.creds.registered && !pairingRequested) {
-    pairingRequested = true
-    const num = (process.env.PHONE_NUMBER || "").replace(/[^0-9]/g, "")
-    if (!num) {
-      console.log("ERROR: PHONE_NUMBER variable eka Railway Variables wala na!")
-    } else {
-      setTimeout(async () => {
-        try {
-          const code = await sock.requestPairingCode(num)
-          console.log("\n==============================")
-          console.log("YOUR PAIRING CODE: " + code)
-          console.log("WhatsApp > Linked Devices > Link a Device > Link with Phone Number")
-          console.log("==============================\n")
-        } catch (e) {
-          console.log("Pairing error: " + e.message)
-          console.log("Aaye redeploy karanna epa. Payak withara indala ekaparak redeploy karanna.")
-        }
-      }, 10000)
-    }
-  }
 
   sock.ev.on("messages.upsert", async ({ messages }) => {
     const msg = messages[0]
@@ -188,8 +156,7 @@ async function startBot() {
     if (!text) return
 
     if (["/start", "/lang", "hi", "hello"].includes(text.toLowerCase())) {
-      await sock.sendMessage(from, { text: TEXT.welcomeEn })
-      await sock.sendMessage(from, { text: TEXT.welcomeSi })
+      await sock.sendMessage(from, { text: TEXT.welcome })
       return
     }
 
@@ -202,8 +169,7 @@ async function startBot() {
     }
 
     if (!userLangs[from]) {
-      await sock.sendMessage(from, { text: TEXT.welcomeEn })
-      await sock.sendMessage(from, { text: TEXT.welcomeSi })
+      await sock.sendMessage(from, { text: TEXT.welcome })
       return
     }
 
@@ -236,8 +202,8 @@ async function startBot() {
       const video = files.find(f => f.startsWith(`song_${id}`) && (f.endsWith(".mp4") || f.endsWith(".webm") || f.endsWith(".mkv")))
       const audio = files.find(f => f.startsWith(`audio_${id}`) && f.endsWith(".mp3"))
 
-      if (thumb) await sock.sendMessage(from, { image: fs.readFileSync(thumb), caption: t.thumb(text) })
-      if (video) await sock.sendMessage(from, { video: fs.readFileSync(video), caption: t.video(text) })
+      if (thumb) await sock.sendMessage(from, { image: fs.readFileSync(thumb), caption: t.thumb })
+      if (video) await sock.sendMessage(from, { video: fs.readFileSync(video), caption: t.video })
       if (audio) await sock.sendMessage(from, { audio: fs.readFileSync(audio), mimetype: "audio/mpeg", fileName: text.slice(0, 60) + ".mp3" })
 
       await sock.sendMessage(from, { text: t.done })
