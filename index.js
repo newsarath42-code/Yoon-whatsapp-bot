@@ -7,6 +7,8 @@ const { execFile } = require("child_process")
 const AUTH_DIR = process.env.AUTH_DIR || "auth"
 const USERS_FILE = path.join(AUTH_DIR, "users.json")
 
+let pairingRequested = false
+
 const TEXT = {
   welcomeEn: `╭━━━〔 🤖 𝗬𝗢𝗢𝗡 𝗕𝗢𝗧 〕━━━╮
 ┃ 👋 Hello! Welcome to
@@ -147,14 +149,15 @@ async function startBot() {
       const code = u.lastDisconnect?.error?.output?.statusCode
       console.log("Connection closed:", code)
       if (code !== DisconnectReason.loggedOut) {
-        setTimeout(startBot, 3000)
+        setTimeout(startBot, 5000)
       } else {
         console.log("Logged out. Delete the auth volume data and redeploy.")
       }
     }
   })
 
-  if (!state.creds.registered) {
+  if (!state.creds.registered && !pairingRequested) {
+    pairingRequested = true
     const num = (process.env.PHONE_NUMBER || "").replace(/[^0-9]/g, "")
     if (!num) {
       console.log("ERROR: PHONE_NUMBER variable eka Railway Variables wala na!")
@@ -168,8 +171,9 @@ async function startBot() {
           console.log("==============================\n")
         } catch (e) {
           console.log("Pairing error: " + e.message)
+          console.log("Aaye redeploy karanna epa. Payak withara indala ekaparak redeploy karanna.")
         }
-      }, 3000)
+      }, 10000)
     }
   }
 
